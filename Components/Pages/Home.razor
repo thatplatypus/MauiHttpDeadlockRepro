@@ -1,0 +1,60 @@
+@page "/"
+
+<MudText Typo="Typo.h4" Class="mt-4">MAUI Deadlock Repro</MudText>
+
+<MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="@(() => _counter++)">
+    Click me: @_counter
+</MudButton>
+<MudText Class="mt-2 mb-4">If the button doesn't respond, the UI thread is deadlocked.</MudText>
+
+<MudDataGrid Items="_items" EditMode="DataGridEditMode.Cell" ReadOnly="false">
+    <Columns>
+        <PropertyColumn Property="x => x.Name" Title="Name" />
+        <PropertyColumn Property="x => x.Category" Title="Category">
+            <EditTemplate>
+                <MudSelect @bind-Value="context.Item.Category" Label="Category" Dense="true">
+                    <MudSelectItem Value="@("A")">A</MudSelectItem>
+                    <MudSelectItem Value="@("B")">B</MudSelectItem>
+                    <MudSelectItem Value="@("C")">C</MudSelectItem>
+                </MudSelect>
+            </EditTemplate>
+        </PropertyColumn>
+    </Columns>
+</MudDataGrid>
+
+@code {
+    [Inject] private HttpClient Http { get; set; } = default!;
+
+    private List<Item> _items =
+    [
+        new Item { Name = "Item 1", Category = "A" },
+        new Item { Name = "Item 2", Category = "B" },
+        new Item { Name = "Item 3", Category = "A" },
+    ];
+    private int _counter;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        Console.WriteLine($"[{DateTime.Now:HH:mm:ss.fff}] OnParametersSetAsync START - Thread {Environment.CurrentManagedThreadId}, SyncCtx: {SynchronizationContext.Current?.GetType().Name ?? "null"}");
+
+        var response = await Http.GetStringAsync("https://pokeapi.co/api/v2/pokemon/ditto");
+
+        Console.WriteLine($"[{DateTime.Now:HH:mm:ss.fff}] OnParametersSetAsync after HTTP ({response.Length} bytes) - Thread {Environment.CurrentManagedThreadId}");
+
+        _items =
+        [
+            new Item { Name = "Refreshed 1", Category = "B" },
+            new Item { Name = "Refreshed 2", Category = "A" },
+            new Item { Name = "Refreshed 3", Category = "C" },
+        ];
+
+        await base.OnParametersSetAsync();
+        Console.WriteLine($"[{DateTime.Now:HH:mm:ss.fff}] OnParametersSetAsync END - Thread {Environment.CurrentManagedThreadId}");
+    }
+
+    private class Item
+    {
+        public string Name { get; set; } = string.Empty;
+        public string Category { get; set; } = "A";
+    }
+}
